@@ -1,5 +1,5 @@
 // High-resolution illustrated vector renderer for heroes, portraits, enemies, Tomator, tiles & props
-import { TILE, WORLD_THEMES } from './constants.js?v=2';
+import { TILE, WORLD_THEMES } from './constants.js?v=3';
 
 // Original, individually rendered HD atlas frames. Vector sprites remain the fallback
 // for low-memory devices or a failed image download.

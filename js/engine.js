@@ -2,13 +2,13 @@
 import {
   TILE, VIEW_W, VIEW_H, GRAVITY, MAX_FALL, GLIDE_FALL,
   HERO_META, WORLD_THEMES, ITEM_NAMES, GAMEOVER_QUIPS,
-} from './constants.js?v=2';
-import { LEVELS } from './levels.js';
+} from './constants.js?v=3';
+import { LEVELS } from './levels.js?v=3';
 import { audio } from './audio.js';
 import {
   drawHero, drawTile, drawPortal, drawEnemy, drawTomator,
   drawPickup, drawSwitch, drawDoor,
-} from './sprites.js?v=2';
+} from './sprites.js?v=3';
 
 export class GameEngine {
   constructor(canvas, callbacks) {
@@ -152,7 +152,7 @@ export class GameEngine {
         const ch = this.grid[r][c];
         if (ch === '0' || ch === '1' || ch === '2') {
           spawns[Number(ch)] = { c, r };
-          this.grid[r][c] = '.';
+          this.grid[r][c] = this.level.spawnLadder === Number(ch) ? 'L' : '.';
         }
         if (ch === 'P') this.grid[r][c] = '.';
       }
@@ -198,6 +198,14 @@ export class GameEngine {
 
     this.activeIdx = 0;
     this.doors = (this.level.doors || []).map(d => ({ ...d, open: false }));
+    // Door declarations own their openings. Several maps had a solid wall behind
+    // the door sprite, leaving the route blocked even after unlocking it.
+    for (const d of this.doors) {
+      if (d.x <= 0 || d.x >= this.cols - 1) continue;
+      for (let row = d.y; row < d.y + d.h; row++) {
+        if (row > 0 && row < this.rows - 1 && this.isSolidTile(this.grid[row][d.x])) this.grid[row][d.x] = '.';
+      }
+    }
     this.bridges = (this.level.bridges || []).map(b => ({ ...b, open: !!b.open }));
     this.switches = (this.level.switches || []).map(s => ({ ...s, active: false }));
     this.plates = (this.level.plates || []).map(p => ({ ...p, pressed: false }));
@@ -493,6 +501,11 @@ export class GameEngine {
     const right = isActive && (this.keys.has('ArrowRight') || this.keys.has('KeyD'));
     const up = isActive && (this.keys.has('ArrowUp') || this.keys.has('KeyW'));
     const down = isActive && (this.keys.has('ArrowDown') || this.keys.has('KeyS'));
+    if (h.id === 'fang' && !h.grounded) {
+      const leftWall = this.isSolidBox(h.x - 3,h.y+4,h.w,h.h-8,h);
+      const rightWall = this.isSolidBox(h.x + 3,h.y+4,h.w,h.h-8,h);
+      if(leftWall || rightWall) h.wallTouch = rightWall && (!leftWall || h.facing===1) ? 1 : -1;
+    }
     const jumpHeld = isActive && (this.keys.has('Space'));
     const jumpJust = isActive && (this.justPressed.has('Space'));
     const act1Just = isActive && (this.justPressed.has('KeyF') || this.justPressed.has('KeyZ') || this.justPressed.has('KeyJ'));
