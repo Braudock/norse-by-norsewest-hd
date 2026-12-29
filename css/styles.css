@@ -658,7 +658,8 @@ dialog.runic-dialog {
   border: 2px solid var(--border-gold);
   border-radius: 18px;
   padding: 20px 22px;
-  max-width: min(1040px, 95vw);
+  width: min(1040px, 95vw);
+  max-width: 95vw;
   max-height: 88dvh;
   overflow-y: auto;
   scrollbar-color: #c9973e #0e1522;
@@ -667,7 +668,8 @@ dialog.runic-dialog {
 }
 
 dialog.compact-dialog {
-  max-width: min(470px, 92vw);
+  width: min(470px, 92vw);
+  max-width: 92vw;
   text-align: center;
 }
 
