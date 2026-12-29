@@ -5,7 +5,7 @@ Recriação em **alta resolução (HTML5 Canvas 2D + arte ilustrada + Web Audio 
 ## Edição Cinematográfica HD
 
 - Sprites com poses HD renderizadas individualmente, materiais e iluminação detalhados; personagens maiores visualmente, sem aumentar hitboxes.
-- Câmera suave com aproximação ajustável (100%, 116%, 132%) e mapa panorâmico preservado.
+- Câmera suave com aproximação ajustável (100%, 155%, 190%, 230%) e mapa panorâmico preservado; a câmera ocupa toda a área jogável no celular, sem barras pretas, com heróis maiores e HUD compacto.
 - Simulação em passos fixos, aceleração/frenagem, buffer de pulo e suporte às plataformas móveis.
 - Escudo do Olaf alterna com Espaço e permanece erguido ao trocar de herói, facilitando os puzzles em equipe.
 - Controles táteis com multitoque e nomes de poderes, pausa durante diálogos e nitidez em telas de alta densidade.

@@ -1,5 +1,5 @@
 // High-resolution illustrated vector renderer for heroes, portraits, enemies, Tomator, tiles & props
-import { TILE, WORLD_THEMES } from './constants.js?v=3';
+import { TILE, WORLD_THEMES } from './constants.js?v=4';
 
 // Original, individually rendered HD atlas frames. Vector sprites remain the fallback
 // for low-memory devices or a failed image download.
@@ -242,7 +242,7 @@ export function drawHero(ctx, h, time, isActive) {
   if (isActive && h.hp > 0) {
     const bob = Math.sin(time * 7) * 4;
     ctx.save();
-    ctx.translate(cx, h.y - (h.id === 'baleog' ? 31 : 17) + bob);
+    ctx.translate(cx, h.y - (h.id === 'baleog' ? 36 : 23) + bob);
     ctx.fillStyle = '#ffd966';
     ctx.strokeStyle = '#3b2404';
     ctx.lineWidth = 2;
@@ -299,7 +299,7 @@ export function drawHero(ctx, h, time, isActive) {
   const bob = walking ? Math.abs(Math.cos(time * 16)) * -2 : Math.sin(time * 3.2) * -0.55;
   const painted = paintedFrame(h, walking, time);
   if (painted) {
-    const visualH = h.h * (h.mini ? 1.04 : h.id === 'baleog' ? 1.36 : 1.13);
+    const visualH = h.h * (h.mini ? 1.04 : h.id === 'baleog' ? 1.44 : 1.24);
     const visualW = visualH * painted.naturalWidth / painted.naturalHeight;
     ctx.save();
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
@@ -310,7 +310,7 @@ export function drawHero(ctx, h, time, isActive) {
     ctx.restore();return;
   }
   // A small enlargement on vector fallback too, without changing physics.
-  if (!h.mini) ctx.scale(1.10,1.10);
+  if (!h.mini) ctx.scale(1.18,1.18);
 
   if (h.id === 'erik') {
     const dashTilt = h.dashTimer > 0 ? 0.25 : 0;

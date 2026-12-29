@@ -2,13 +2,13 @@
 import {
   TILE, VIEW_W, VIEW_H, GRAVITY, MAX_FALL, GLIDE_FALL,
   HERO_META, WORLD_THEMES, ITEM_NAMES, GAMEOVER_QUIPS,
-} from './constants.js?v=3';
-import { LEVELS } from './levels.js?v=3';
+} from './constants.js?v=4';
+import { LEVELS } from './levels.js?v=4';
 import { audio } from './audio.js';
 import {
   drawHero, drawTile, drawPortal, drawEnemy, drawTomator,
   drawPickup, drawSwitch, drawDoor,
-} from './sprites.js?v=3';
+} from './sprites.js?v=4';
 
 export class GameEngine {
   constructor(canvas, callbacks) {
@@ -64,21 +64,36 @@ export class GameEngine {
     this.pausedByVisibility = false;
     this.hudAccum = 0;
     this.simAccum = 0;
-    this.zoom = 1.16;
-    this.targetZoom = 1.16;
+    this.zoom = 1.55;
+    this.targetZoom = 1.55;
+    this.viewW = VIEW_W; this.viewH = VIEW_H;
     this.reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.resizeCanvas();
   }
 
   resizeCanvas() {
     const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-    this.canvas.width = Math.round(VIEW_W * dpr);
-    this.canvas.height = Math.round(VIEW_H * dpr);
-    this.pixelRatio = dpr;
+    const rect = this.canvas.getBoundingClientRect?.();
+    // The logical camera follows the actual canvas aspect instead of fitting
+    // a fixed 16:9 picture into a portrait phone (which made heroes tiny).
+    const w = rect?.width || VIEW_W, h = rect?.height || VIEW_H;
+    const portrait = h > w && w <= 820;
+    const units = portrait ? Math.min(1.38, 880 / h) : Math.max(0.8, Math.min(1.6, 720 / h));
+    const viewW = w * units, viewH = h * units;
+    const backingW = Math.max(1, Math.round(w * dpr)), backingH = Math.max(1, Math.round(h * dpr));
+    const changed = this.canvas.width !== backingW || this.canvas.height !== backingH ||
+      Math.abs(this.viewW - viewW) > .1 || Math.abs(this.viewH - viewH) > .1;
+    this.viewW = viewW; this.viewH = viewH;
+    this.pixelRatio = backingW / viewW;
+    this.pixelRatioY = backingH / viewH;
+    if (changed) {
+      this.canvas.width = backingW; this.canvas.height = backingH;
+      if (this.heroes.length) this.snapCamera();
+    }
   }
 
   cycleZoom() {
-    const modes = [1, 1.16, 1.32];
+    const modes = [1.55, 1.9, 2.3, 1];
     this.targetZoom = modes[(modes.findIndex(v => Math.abs(v - this.targetZoom) < .01) + 1) % modes.length];
     return this.targetZoom;
   }
@@ -1489,7 +1504,7 @@ export class GameEngine {
   // ---------- CAMERA ----------
   cameraTarget() {
     const h = this.getActiveHero();
-    const vw = VIEW_W / this.zoom, vh = VIEW_H / this.zoom;
+    const vw = this.viewW / this.zoom, vh = this.viewH / this.zoom;
     if (!h) return { x: 0, y: 0 };
     const lead = Math.max(-48, Math.min(48, h.vx * 0.16));
     return {
@@ -1509,37 +1524,40 @@ export class GameEngine {
     const target = this.cameraTarget();
     this.camX += (target.x - this.camX) * k;
     this.camY += (target.y - this.camY) * k;
-    this.camX = Math.max(0, Math.min(this.worldW - VIEW_W / this.zoom, this.camX));
-    this.camY = Math.max(0, Math.min(this.worldH - VIEW_H / this.zoom, this.camY));
+    this.camX = Math.max(0, Math.min(this.worldW - this.viewW / this.zoom, this.camX));
+    this.camY = Math.max(0, Math.min(this.worldH - this.viewH / this.zoom, this.camY));
   }
 
   // ---------- RENDER ----------
   render() {
     const ctx = this.ctx;
-    ctx.setTransform(this.pixelRatio || 1, 0, 0, this.pixelRatio || 1, 0, 0);
+    const {viewW, viewH} = this;
+    ctx.setTransform(this.pixelRatio || 1, 0, 0, this.pixelRatioY || 1, 0, 0);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+    ctx.clearRect(0, 0, viewW, viewH);
 
     // Paint HD world background with subtle parallax
     const img = this.bgImages[this.theme.id];
     if (img && img.complete && img.naturalWidth > 0) {
-      const px = -(this.camX / Math.max(1, this.worldW - VIEW_W / this.zoom)) * 80;
-      ctx.drawImage(img, px - 20, -10, VIEW_W + 120, VIEW_H + 20);
+      const px = -(this.camX / Math.max(1, this.worldW - this.viewW / this.zoom)) * 80;
+      const cover = Math.max((viewW + 100) / img.naturalWidth, (viewH + 20) / img.naturalHeight);
+      const iw = img.naturalWidth * cover, ih = img.naturalHeight * cover;
+      ctx.drawImage(img, (viewW - iw) / 2 + px + 40, (viewH - ih) / 2, iw, ih);
     } else {
       ctx.fillStyle = '#0e1624';
-      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.fillRect(0, 0, viewW, viewH);
     }
     ctx.fillStyle = this.theme.tint;
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.fillRect(0, 0, viewW, viewH);
 
     if (this.state === 'title') return;
 
     ctx.save();
     if (this.overview) {
-      const scale = Math.min(VIEW_W / this.worldW, VIEW_H / this.worldH);
-      const ox = (VIEW_W - this.worldW * scale) / 2;
-      const oy = (VIEW_H - this.worldH * scale) / 2;
+      const scale = Math.min(viewW / this.worldW, viewH / this.worldH);
+      const ox = (viewW - this.worldW * scale) / 2;
+      const oy = (viewH - this.worldH * scale) / 2;
       ctx.translate(ox, oy);
       ctx.scale(scale, scale);
     } else {
@@ -1744,10 +1762,10 @@ export class GameEngine {
     ctx.restore();
 
     // Subtle cinematic vignette after world render: maintains puzzle readability.
-    const vignette = ctx.createRadialGradient(VIEW_W/2, VIEW_H/2, VIEW_H * .27, VIEW_W/2, VIEW_H/2, VIEW_W * .66);
+    const vignette = ctx.createRadialGradient(viewW/2, viewH/2, viewH * .27, viewW/2, viewH/2, viewW * .66);
     vignette.addColorStop(0, 'rgba(4,8,17,0)');
     vignette.addColorStop(1, 'rgba(4,8,17,0.36)');
-    ctx.fillStyle = vignette; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.fillStyle = vignette; ctx.fillRect(0, 0, viewW, viewH);
 
     // Off-screen indicators when not in overview mode
     if (!this.overview) {
@@ -1755,14 +1773,14 @@ export class GameEngine {
         if (h === active || h.hp <= 0) continue;
         const sx = (h.x + h.w / 2 - this.camX) * this.zoom;
         const sy = (h.y + h.h / 2 - this.camY) * this.zoom;
-        if (sx < 16 || sx > VIEW_W - 16 || sy < 16 || sy > VIEW_H - 16) {
-          const edgeX = Math.max(40, Math.min(VIEW_W - 40, sx));
-          const ey = Math.max(32, Math.min(VIEW_H - 32, sy));
+        if (sx < 16 || sx > viewW - 16 || sy < 16 || sy > viewH - 16) {
+          const edgeX = Math.max(40, Math.min(viewW - 40, sx));
+          const ey = Math.max(32, Math.min(viewH - 32, sy));
           ctx.fillStyle = 'rgba(14, 21, 35, 0.88)';
           ctx.strokeStyle = h.color; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.roundRect(edgeX - 28, ey - 14, 56, 28, 12); ctx.fill(); ctx.stroke();
           ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Fredoka, sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText(sx < 16 ? `◀ ${h.name}` : sx > VIEW_W - 16 ? `${h.name} ▶` : sy < 16 ? `▲ ${h.name}` : `▼ ${h.name}`, edgeX, ey + 4);
+          ctx.fillText(sx < 16 ? `◀ ${h.name}` : sx > viewW - 16 ? `${h.name} ▶` : sy < 16 ? `▲ ${h.name}` : `▼ ${h.name}`, edgeX, ey + 4);
         }
       }
     }
@@ -1770,9 +1788,9 @@ export class GameEngine {
     // Overview pill label
     if (this.overview) {
       ctx.fillStyle = 'rgba(12, 18, 30, 0.82)';
-      ctx.beginPath(); ctx.roundRect(VIEW_W / 2 - 125, 14, 250, 30, 15); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(viewW / 2 - 119, 14, 238, 30, 15); ctx.fill();
       ctx.fillStyle = '#ffd966'; ctx.font = 'bold 13px Fredoka, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('VISÃO PANORÂMICA · Pressione V para voltar', VIEW_W / 2, 34);
+      ctx.fillText('MAPA · Toque no zoom ou V', viewW / 2, 34);
     }
   }
 

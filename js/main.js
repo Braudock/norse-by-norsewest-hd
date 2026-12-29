@@ -1,8 +1,8 @@
 // Main application controller: UI bindings, dialogs, localStorage progress, input & speech bubbles
-import { GameEngine } from './engine.js?v=3';
-import { LEVELS, WORLDS_ORDER } from './levels.js?v=3';
-import { ITEM_ICONS, ITEM_NAMES, HERO_META } from './constants.js?v=3';
-import { drawHeroPortrait } from './sprites.js?v=3';
+import { GameEngine } from './engine.js?v=4';
+import { LEVELS, WORLDS_ORDER } from './levels.js?v=4';
+import { ITEM_ICONS, ITEM_NAMES, HERO_META } from './constants.js?v=4';
+import { drawHeroPortrait } from './sprites.js?v=4';
 import { audio } from './audio.js';
 
 const STORAGE_KEY = 'norse_by_norsewest_hd_save_v1';
@@ -146,8 +146,8 @@ function renderHeroCards(snap) {
 
     const info = document.createElement('div');
     info.className = 'hero-info';
-    const hpIcons = '❤️'.repeat(Math.max(0, h.hp)) + '🖤'.repeat(Math.max(0, h.maxHp - h.hp));
-    info.innerHTML = `<div class="hero-name-row"><span class="hero-name">${h.name}</span><span class="hero-hp">${hpIcons}</span></div>`;
+    const hpIcons = '<i>♥</i>'.repeat(Math.max(0, h.hp)) + '<i class="empty">♥</i>'.repeat(Math.max(0, h.maxHp - h.hp));
+    info.innerHTML = `<div class="hero-name-row"><span class="hero-name">${h.name}</span><span class="hero-hp" aria-label="Vida ${h.hp} de ${h.maxHp}">${hpIcons}</span></div>`;
 
     if (h.hasStamina) {
       const bar = document.createElement('div');
@@ -285,12 +285,14 @@ function cycleZoom() {
   const zoom = engine.cycleZoom();
   el('zoom-label').textContent = Math.round(zoom * 100) + '%';
   el('btn-zoom').title = 'Câmera ' + Math.round(zoom * 100) + '% (B)';
-  progress.cameraZoom = zoom; saveProgress(progress);
+  progress.cameraZoomV2 = zoom; saveProgress(progress);
 }
-if ([1, 1.16, 1.32].includes(progress.cameraZoom)) {
-  engine.zoom = engine.targetZoom = progress.cameraZoom;
-  el('zoom-label').textContent = Math.round(progress.cameraZoom * 100) + '%';
+// Old saved zoom values were too distant; preserve progress, not the old camera.
+if ([1, 1.55, 1.9, 2.3].includes(progress.cameraZoomV2)) {
+  engine.zoom = engine.targetZoom = progress.cameraZoomV2;
 }
+el('zoom-label').textContent = Math.round(engine.targetZoom * 100) + '%';
+el('btn-zoom').title = 'Câmera ' + Math.round(engine.targetZoom * 100) + '% (B)';
 el('btn-zoom').addEventListener('click', cycleZoom);
 
 el('btn-restart').addEventListener('click', () => {
@@ -439,6 +441,9 @@ function updateTouchVisibility() {
   touchControls.hidden = !isTouch || engine.state !== 'playing';
 }
 window.addEventListener('resize', () => { updateTouchVisibility(); engine.resizeCanvas(); });
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => engine.resizeCanvas()).observe(canvas);
+}
 touchControls.querySelectorAll('.touch-btn').forEach((btn) => {
   const code = btn.dataset.key;
   btn.addEventListener('pointerdown', (e) => {
