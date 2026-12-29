@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=2">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -50,6 +50,7 @@
           <span class="btn-icon" aria-hidden="true">🔭</span>
           <span class="btn-label">Mapa</span>
         </button>
+        <button id="btn-zoom" class="icon-btn" type="button" title="Aproximar câmera (B)" aria-label="Aproximar câmera"><span class="btn-icon" aria-hidden="true">＋</span><span class="btn-label" id="zoom-label">116%</span></button>
         <button id="btn-restart" class="icon-btn" type="button" title="Reiniciar Fase (Backspace)">
           <span class="btn-icon" aria-hidden="true">🔄</span>
           <span class="btn-label">Reiniciar</span>
@@ -93,7 +94,7 @@
         <img src="assets/hero_cover.jpg" alt="Os cinco heróis diante do portal temporal" class="title-bg">
         <div class="title-scrim"></div>
         <div class="title-content">
-          <div class="title-crest">EDIÇÃO REMASTERIZADA HD • 5 MUNDOS • 10 MISSÕES</div>
+          <div class="title-crest">EDIÇÃO CINEMATOGRÁFICA HD • 5 MUNDOS • 10 MISSÕES</div>
           <h1 class="game-logo">
             <span class="logo-top">NORSE BY</span>
             <span class="logo-main">NORSEWEST</span>
@@ -179,6 +180,7 @@
           <li><kbd>U</kbd> ou <kbd>R</kbd> <span>Usar item selecionado (Comida / Bomba)</span></li>
           <li><kbd>T</kbd> <span>Passar item ao herói próximo</span></li>
           <li><kbd>V</kbd> <span>Visão panorâmica da fase</span></li>
+          <li><kbd>B</kbd> <span>Alternar zoom da câmera (100%, 116%, 132%)</span></li>
           <li><kbd>H</kbd> <span>Mostrar dica da missão</span></li>
           <li><kbd>Backspace</kbd> <span>Reiniciar fase</span></li>
         </ul>
@@ -188,7 +190,7 @@
         <ul class="hero-guide-list">
           <li><strong>Erik, o Veloz:</strong> Botas Turbo (duplo pulo), quebra blocos no teto/parede (<kbd>F</kbd> cabeçada) e é o único que <em>nada na água</em>.</li>
           <li><strong>Baleog, o Feroz:</strong> Espada (<kbd>F</kbd>) e Braço Biônico (<kbd>G</kbd> ou <kbd>Espaço</kbd>) que acerta alvos, pega itens, aciona alavancas e balança nos ganchos dourados.</li>
-          <li><strong>Olaf, o Robusto:</strong> Escudo bloqueia projéteis; segure <kbd>Espaço</kbd> para planar ou servir de plataforma. <kbd>F</kbd> encolhe (túneis baixos) e <kbd>G</kbd> solta gás (pulo extra e quebra pisos frágeis!).</li>
+          <li><strong>Olaf, o Robusto:</strong> Escudo bloqueia projéteis; alterne <kbd>Espaço</kbd> para planar ou servir de plataforma (mantém a posição ao trocar de herói). <kbd>F</kbd> encolhe (túneis baixos) e <kbd>G</kbd> solta gás (pulo extra e quebra pisos frágeis!).</li>
           <li><strong>Fang, o Lobisomem:</strong> Pulo ágil, agarra e escala paredes (<kbd>W</kbd>/<kbd>S</kbd> + wall-jump), garras (<kbd>F</kbd>) e investida (<kbd>G</kbd>).</li>
           <li><strong>Scorch, o Dragão:</strong> Voa com barra de fôlego (<kbd>Espaço</kbd>), cospe bolas de fogo (<kbd>F</kbd> — acende braseiros e derrete barreiras!) e labareda (<kbd>G</kbd>).</li>
         </ul>
@@ -238,6 +240,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=2"></script>
 </body>
 </html>

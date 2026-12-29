@@ -1,8 +1,8 @@
 // Main application controller: UI bindings, dialogs, localStorage progress, input & speech bubbles
-import { GameEngine } from './engine.js';
+import { GameEngine } from './engine.js?v=2';
 import { LEVELS, WORLDS_ORDER } from './levels.js';
-import { ITEM_ICONS, ITEM_NAMES, HERO_META } from './constants.js';
-import { drawHeroPortrait } from './sprites.js';
+import { ITEM_ICONS, ITEM_NAMES, HERO_META } from './constants.js?v=2';
+import { drawHeroPortrait } from './sprites.js?v=2';
 import { audio } from './audio.js';
 
 const STORAGE_KEY = 'norse_by_norsewest_hd_save_v1';
@@ -52,6 +52,8 @@ let progress = loadProgress();
 let speechQueue = [];
 let speechTimer = null;
 let lastHeroCardSig = '';
+let touchHero = '';
+window.addEventListener('norse-sprite-ready', () => { lastHeroCardSig = ''; });
 
 const engine = new GameEngine(canvas, {
   onLevelLoaded(level, theme) {
@@ -64,6 +66,7 @@ const engine = new GameEngine(canvas, {
     lastHeroCardSig = '';
     playSpeechSequence(level.dialog || []);
     updateTouchVisibility();
+    refreshPause();
     // Save last played
     progress.lastLevel = LEVELS.indexOf(level);
     saveProgress(progress);
@@ -178,6 +181,7 @@ function renderHeroCards(snap) {
   if (active) {
     el('active-hero-name').textContent = `${active.name.toUpperCase()} · ${active.title}`;
     el('active-hero-skills').innerHTML = active.skillsHtml;
+    updateTouchActions(active.id);
   }
 }
 
@@ -276,6 +280,18 @@ el('btn-hint').addEventListener('click', () => {
 el('btn-overview').addEventListener('click', () => {
   engine.overview = !engine.overview;
 });
+function cycleZoom() {
+  engine.overview = false;
+  const zoom = engine.cycleZoom();
+  el('zoom-label').textContent = Math.round(zoom * 100) + '%';
+  el('btn-zoom').title = 'Câmera ' + Math.round(zoom * 100) + '% (B)';
+  progress.cameraZoom = zoom; saveProgress(progress);
+}
+if ([1, 1.16, 1.32].includes(progress.cameraZoom)) {
+  engine.zoom = engine.targetZoom = progress.cameraZoom;
+  el('zoom-label').textContent = Math.round(progress.cameraZoom * 100) + '%';
+}
+el('btn-zoom').addEventListener('click', cycleZoom);
 
 el('btn-restart').addEventListener('click', () => {
   if (engine.level) engine.loadLevel(engine.levelIndex);
@@ -354,6 +370,8 @@ window.addEventListener('keydown', (e) => {
   if (engine.state !== 'playing') return;
   if (PREVENT_KEYS.has(e.code)) e.preventDefault();
   audio.ensureContext();
+  if (e.repeat && ['KeyH','KeyM','KeyB','Backspace','KeyV'].includes(e.code)) return;
+  if (e.code === 'KeyB') { cycleZoom(); return; }
   if (e.code === 'KeyH') {
     if (engine.level) {
       hintText.textContent = engine.level.hint;
@@ -377,32 +395,71 @@ window.addEventListener('keyup', (e) => {
   engine.releaseKey(e.code);
 });
 
-window.addEventListener('blur', () => engine.clearKeys());
+window.addEventListener('blur', clearInput);
 
-// Pause processing when tab hidden
-document.addEventListener('visibilitychange', () => {
-  engine.setPaused(document.hidden);
-});
+// Pause simulation while a dialog is open or a tab is hidden.
+function refreshPause() {
+  const pause = document.hidden || Boolean(document.querySelector('dialog[open]'));
+  if (pause !== engine.pausedByVisibility) {
+    clearInput();
+    engine.setPaused(pause);
+  }
+}
+document.addEventListener('visibilitychange', refreshPause);
+const dialogObserver = new MutationObserver(refreshPause);
+document.querySelectorAll('dialog').forEach(d => dialogObserver.observe(d, {attributes:true, attributeFilter:['open']}));
 
-// ---------- TOUCH CONTROLS ----------
+// ---------- MULTI-TOUCH INPUT ----------
+const pointerKeys = new Map();
+function clearInput() {
+  pointerKeys.clear();
+  touchControls.querySelectorAll('.touch-btn.is-held').forEach(b => b.classList.remove('is-held'));
+  engine.clearKeys();
+}
+const touchLabels = {
+  erik: ['Cabeçada','Turbo','Pular'],
+  baleog: ['Espada','Gancho','Braço'],
+  olaf: ['Encolher','Gás','Escudo'],
+  fang: ['Garras','Investida','Pular'],
+  scorch: ['Fogo','Labareda','Voar'],
+};
+function updateTouchActions(id) {
+  if (touchHero === id) return;
+  touchHero = id;
+  const labels = touchLabels[id];
+  if (!labels) return;
+  ['KeyF','KeyG','Space'].forEach((key,i) => {
+    const btn = touchControls.querySelector('[data-key="'+key+'"]');
+    btn.textContent = labels[i];
+    btn.setAttribute('aria-label', labels[i]);
+  });
+}
 function updateTouchVisibility() {
   const isTouch = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 820;
   touchControls.hidden = !isTouch || engine.state !== 'playing';
 }
-window.addEventListener('resize', updateTouchVisibility);
-
+window.addEventListener('resize', () => { updateTouchVisibility(); engine.resizeCanvas(); });
 touchControls.querySelectorAll('.touch-btn').forEach((btn) => {
   const code = btn.dataset.key;
   btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    if (engine.pausedByVisibility || engine.state !== 'playing') return;
     audio.ensureContext();
+    pointerKeys.set(e.pointerId, code);
+    btn.setPointerCapture?.(e.pointerId);
+    btn.classList.add('is-held');
     engine.pressKey(code);
   });
-  const release = () => engine.releaseKey(code);
+  const release = (e) => {
+    if (!pointerKeys.has(e.pointerId)) return;
+    pointerKeys.delete(e.pointerId);
+    if (![...pointerKeys.values()].includes(code)) {
+      engine.releaseKey(code); btn.classList.remove('is-held');
+    }
+  };
   btn.addEventListener('pointerup', release);
   btn.addEventListener('pointercancel', release);
-  btn.addEventListener('pointerleave', release);
+  btn.addEventListener('lostpointercapture', release);
 });
-
 // Boot!
 engine.startLoop();

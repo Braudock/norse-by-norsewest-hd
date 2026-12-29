@@ -2,6 +2,14 @@
 
 Recriação em **alta resolução (HTML5 Canvas 2D + arte ilustrada + Web Audio API)** inspirada no clássico **Norse by Norsewest: The Return of the Lost Vikings**.
 
+## Edição Cinematográfica HD
+
+- Sprites com poses HD renderizadas individualmente, materiais e iluminação detalhados; personagens maiores visualmente, sem aumentar hitboxes.
+- Câmera suave com aproximação ajustável (100%, 116%, 132%) e mapa panorâmico preservado.
+- Simulação em passos fixos, aceleração/frenagem, buffer de pulo e suporte às plataformas móveis.
+- Escudo do Olaf alterna com Espaço e permanece erguido ao trocar de herói, facilitando os puzzles em equipe.
+- Controles táteis com multitoque e nomes de poderes, pausa durante diálogos e nitidez em telas de alta densidade.
+
 ## 🌍 5 Mundos & 10 Missões
 
 1. **Mundo 1 · Transilvânia** — *1-1 Portões do Castelo* · *1-2 Cripta de Fang*
@@ -31,6 +39,7 @@ Recriação em **alta resolução (HTML5 Canvas 2D + arte ilustrada + Web Audio 
 | `U` / `R` | Usar item selecionado (Comida / Bomba) |
 | `T` | Passar item ao aliado próximo |
 | `V` | Visão panorâmica da fase |
+| `B` | Alternar aproximação da câmera |
 | `H` | Dica da missão |
 | `M` | Mapa de Mundos |
 | `Backspace` | Reiniciar fase |

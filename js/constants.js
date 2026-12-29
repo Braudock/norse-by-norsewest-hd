@@ -59,7 +59,7 @@ export const HERO_META = {
     canJump: false,
     canSwim: false,
     hasStamina: false,
-    skillsHtml: '<b>Espaço</b> Escudo/Planar · <b>F</b> Encolher · <b>G</b> Gás (Quebrar piso)',
+    skillsHtml: '<b>Espaço</b> Alternar escudo/planar · <b>F</b> Encolher · <b>G</b> Gás (Quebrar piso)',
     emoji: '🛡️',
   },
   fang: {

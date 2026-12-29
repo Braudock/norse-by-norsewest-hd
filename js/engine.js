@@ -2,13 +2,13 @@
 import {
   TILE, VIEW_W, VIEW_H, GRAVITY, MAX_FALL, GLIDE_FALL,
   HERO_META, WORLD_THEMES, ITEM_NAMES, GAMEOVER_QUIPS,
-} from './constants.js';
+} from './constants.js?v=2';
 import { LEVELS } from './levels.js';
 import { audio } from './audio.js';
 import {
   drawHero, drawTile, drawPortal, drawEnemy, drawTomator,
   drawPickup, drawSwitch, drawDoor,
-} from './sprites.js';
+} from './sprites.js?v=2';
 
 export class GameEngine {
   constructor(canvas, callbacks) {
@@ -63,6 +63,24 @@ export class GameEngine {
     this.lastTs = 0;
     this.pausedByVisibility = false;
     this.hudAccum = 0;
+    this.simAccum = 0;
+    this.zoom = 1.16;
+    this.targetZoom = 1.16;
+    this.reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.resizeCanvas();
+  }
+
+  resizeCanvas() {
+    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    this.canvas.width = Math.round(VIEW_W * dpr);
+    this.canvas.height = Math.round(VIEW_H * dpr);
+    this.pixelRatio = dpr;
+  }
+
+  cycleZoom() {
+    const modes = [1, 1.16, 1.32];
+    this.targetZoom = modes[(modes.findIndex(v => Math.abs(v - this.targetZoom) < .01) + 1) % modes.length];
+    return this.targetZoom;
   }
 
   preloadBackgrounds() {
@@ -79,12 +97,18 @@ export class GameEngine {
     const tick = (ts) => {
       const rawDt = (ts - this.lastTs) / 1000;
       this.lastTs = ts;
-      const dt = Math.min(0.05, Math.max(0.001, rawDt));
+      const dt = Math.min(0.1, Math.max(0, rawDt));
       if (!this.pausedByVisibility) {
-        this.update(dt);
+        this.simAccum += dt;
+        // Fixed simulation steps prevent missed collisions on lower-refresh devices.
+        const step = 1 / 120;
+        while (this.simAccum >= step) {
+          this.update(step);
+          this.justPressed.clear(); // consume edge-triggered powers once, not per substep
+          this.simAccum -= step;
+        }
         this.render();
       }
-      this.justPressed.clear();
       this.raf = requestAnimationFrame(tick);
     };
     this.raf = requestAnimationFrame(tick);
@@ -92,6 +116,8 @@ export class GameEngine {
 
   setPaused(paused) {
     this.pausedByVisibility = paused;
+    this.simAccum = 0;
+    this.clearKeys();
     if (!paused) this.lastTs = performance.now();
   }
 
@@ -148,6 +174,7 @@ export class GameEngine {
         onLadder: false,
         inWater: false,
         wallTouch: 0,
+        wallKick: 0,
         coyote: 0,
         jumpBuf: 0,
         jumpsUsed: 0,
@@ -381,13 +408,6 @@ export class GameEngine {
       if (!b.open) continue;
       if (this.rectOverlap(x, y, w, h, b.x * TILE, b.y * TILE, b.w * TILE, 14)) return true;
     }
-    // Olaf's raised shield as solid platform for teammates!
-    for (const o of this.heroes) {
-      if (o === ignoreHero || o.id !== 'olaf' || !o.shieldUp || o.hp <= 0) continue;
-      const sx = o.x + o.w / 2 - 26;
-      const sy = o.y - 6;
-      if (this.rectOverlap(x, y, w, h, sx, sy, 52, 10)) return true;
-    }
     return false;
   }
 
@@ -467,6 +487,7 @@ export class GameEngine {
     if (h.dashTimer > 0) h.dashTimer -= dt;
     if (h.turboFx > 0) h.turboFx -= dt;
     if (h.gasFx > 0) h.gasFx -= dt;
+    h.wallKick = Math.max(0, h.wallKick - dt);
 
     const left = isActive && (this.keys.has('ArrowLeft') || this.keys.has('KeyA'));
     const right = isActive && (this.keys.has('ArrowRight') || this.keys.has('KeyD'));
@@ -506,7 +527,7 @@ export class GameEngine {
         if (right) h.arm.angVel += 3.2 * dt;
         if (up) h.arm.ropeLen = Math.max(46, h.arm.ropeLen - 120 * dt);
         if (down) h.arm.ropeLen = Math.min(200, h.arm.ropeLen + 120 * dt);
-        h.arm.angVel *= 0.985;
+        h.arm.angVel *= Math.pow(0.985, dt * 60);
         h.arm.angle += h.arm.angVel * dt;
         const nx = hook.x + Math.sin(h.arm.angle) * h.arm.ropeLen - h.w / 2;
         const ny = hook.y + Math.cos(h.arm.angle) * h.arm.ropeLen - h.h / 2;
@@ -520,6 +541,7 @@ export class GameEngine {
           h.arm.active = false;
           h.arm.mode = 'idle';
           h.vx = Math.cos(h.arm.angle) * h.arm.angVel * h.arm.ropeLen * 1.15;
+          h.wallKick = 0.18;
           h.vy = -340;
           audio.playJump(false);
         }
@@ -573,7 +595,7 @@ export class GameEngine {
             this.damageBoss(1, 'Braço Biônico!');
             h.arm.mode = 'retract';
           }
-          if (h.arm.dist >= 235 || this.isSolidTile(this.tileAt(hc, hr))) {
+          if (h.arm.dist >= 280 || this.isSolidTile(this.tileAt(hc, hr))) {
             h.arm.mode = 'retract';
           }
         } else {
@@ -590,11 +612,14 @@ export class GameEngine {
     }
 
     // ---- HORIZONTAL INPUT ----
-    if (h.dashTimer <= 0) {
-      let targetVx = 0;
-      if (left) { targetVx = -h.speed; h.facing = -1; }
-      if (right) { targetVx = h.speed; h.facing = 1; }
-      h.vx = targetVx;
+    if (h.dashTimer <= 0 && h.wallKick <= 0) {
+      const direction = Number(right) - Number(left);
+      const targetVx = direction * h.speed;
+      if (direction) h.facing = direction;
+      // Fast acceleration, deliberate braking, and momentum in the air.
+      const accel = h.grounded || h.onLadder ? (direction ? 2700 : 3600) : (direction ? 2100 : 1300);
+      h.vx += Math.sign(targetVx - h.vx) * Math.min(Math.abs(targetVx - h.vx), accel * dt);
+      if (!isActive) h.vx = 0;
     }
 
     // ---- LADDER LOGIC ----
@@ -620,17 +645,21 @@ export class GameEngine {
     } else {
       // Gravity & Hero Aerial Abilities
       if (h.grounded) {
-        h.coyote = 0.11;
+        h.coyote = 0.14;
         h.jumpsUsed = 0;
         h.stamina = 100;
       } else {
         h.coyote = Math.max(0, h.coyote - dt);
+        if (h.id === 'erik' && h.coyote === 0 && h.jumpsUsed === 0) h.jumpsUsed = 1;
       }
-      if (jumpJust) h.jumpBuf = 0.11;
+      if (jumpJust) h.jumpBuf = 0.15;
       else h.jumpBuf = Math.max(0, h.jumpBuf - dt);
 
       // Olaf shield up / glide
-      h.shieldUp = h.id === 'olaf' && jumpHeld && !h.mini;
+      if (h.id === 'olaf') {
+        if (h.mini) h.shieldUp = false;
+        else if (jumpJust) h.shieldUp = !h.shieldUp;
+      }
 
       // Erik jump + Turbo Double Jump
       if (h.id === 'erik') {
@@ -660,6 +689,7 @@ export class GameEngine {
         } else if (jumpJust && h.wallTouch !== 0 && !h.grounded) {
           h.vy = -560;
           h.vx = -h.wallTouch * 300;
+          h.wallKick = 0.15;
           h.facing = -h.wallTouch;
           h.jumpBuf = 0;
           audio.playJump(true);
@@ -777,6 +807,17 @@ export class GameEngine {
       }
     }
 
+    // Carry a grounded rider with its moving platform (including descending platforms).
+    if (h.grounded && h.vy >= 0) {
+      const support = this.platforms.find(p => Math.abs(h.y + h.h - p.prevY) < 2 &&
+        h.x + h.w > p.prevX + 2 && h.x < p.prevX + p.w - 2);
+      if (support) {
+        const dx = support.x - support.prevX, dy = support.y - support.prevY;
+        if (!this.isSolidBox(h.x + dx, h.y + dy, h.w, h.h, h)) {
+          h.x += dx; h.y += dy;
+        }
+      }
+    }
     // ---- MOVE & COLLIDE X ----
     h.wallTouch = 0;
     const nx = h.x + h.vx * dt;
@@ -830,27 +871,22 @@ export class GameEngine {
     if (h.vy >= 0) {
       // Check solid floor
       if (this.isSolidBox(h.x + 2, ny, h.w - 4, h.h, h)) {
-        // Check if standing on Olaf's shield
-        let snapped = false;
-        for (const o of this.heroes) {
-          if (o === h || o.id !== 'olaf' || !o.shieldUp || o.hp <= 0) continue;
-          const sx = o.x + o.w / 2 - 26;
-          const sy = o.y - 6;
-          if (prevBottom <= sy + 10 && this.rectOverlap(h.x, ny, h.w, h.h, sx, sy, 52, 10)) {
-            h.y = sy - h.h;
-            h.vy = 0;
-            h.grounded = true;
-            snapped = true;
-            break;
-          }
-        }
-        if (!snapped) {
-          h.y = Math.floor((ny + h.h) / TILE) * TILE - h.h;
-          h.vy = 0;
-          h.grounded = true;
-        }
+        h.y = Math.floor((ny + h.h) / TILE) * TILE - h.h;
+        h.vy = 0;
+        h.grounded = true;
       } else {
         h.y = ny;
+        // Raised shield is a one-way teammate platform, not a head-blocking ceiling.
+        // This lets a hero jump up through the shield and land on top.
+        if (!down) {
+          for (const o of this.heroes) {
+            if (o === h || o.id !== 'olaf' || !o.shieldUp || o.mini || o.hp <= 0) continue;
+            const sx = o.x + o.w / 2 - 26, sy = o.y - 6;
+            if (prevBottom <= sy + 2 && h.y + h.h >= sy && h.x + h.w > sx && h.x < sx + 52) {
+              h.y = sy - h.h; h.vy = 0; h.grounded = true; break;
+            }
+          }
+        }
         // One-way '=' platforms
         if (!down) {
           const c1 = Math.floor((h.x + 3) / TILE);
@@ -871,7 +907,7 @@ export class GameEngine {
         for (const p of this.platforms) {
           if (prevBottom <= p.prevY + 12 && h.y + h.h >= p.y && h.x + h.w > p.x && h.x < p.x + p.w) {
             h.y = p.y - h.h;
-            h.x += (p.x - p.prevX);
+            // Horizontal carry is applied before movement when already standing.
             h.vy = 0;
             h.grounded = true;
           }
@@ -927,6 +963,8 @@ export class GameEngine {
   toggleOlafShrink(h) {
     if (!h.mini) {
       h.y += (h.h - h.miniH);
+      h.x += (h.w - h.miniW) / 2;
+      h.shieldUp = false;
       h.w = h.miniW;
       h.h = h.miniH;
       h.mini = true;
@@ -937,11 +975,13 @@ export class GameEngine {
       const growH = HERO_META.olaf.h;
       const growW = HERO_META.olaf.w;
       const ny = h.y - (growH - h.h);
-      if (this.isSolidBox(h.x, ny, growW, growH - 4, h)) {
+      const nx = h.x - (growW - h.w) / 2;
+      if (this.isSolidBox(nx, ny, growW, growH - 0.1, h)) {
         this.addFloat(h.x + h.w / 2, h.y - 8, 'Sem espaço!', '#ffbe0b');
         return;
       }
       h.y = ny;
+      h.x = nx;
       h.w = growW;
       h.h = growH;
       h.mini = false;
@@ -954,16 +994,23 @@ export class GameEngine {
     if (!h.arm || h.arm.active) return;
     // Auto-target nearest golden hook within 255px!
     let bestHook = null;
-    let bestDist = 255;
+    let bestDist = 265;
     const sx = h.x + h.w / 2;
-    const sy = h.y + h.h * 0.4;
+    const sy = h.y + h.h * 0.44;
     for (let r = 0; r < this.rows; r++) {
       for (let c = 0; c < this.cols; c++) {
         if (this.grid[r][c] !== 'H') continue;
         const hx = c * TILE + TILE / 2;
         const hy = r * TILE + TILE / 2;
         const d = Math.hypot(hx - sx, hy - sy);
-        if (d < bestDist) { bestDist = d; bestHook = { x: hx, y: hy }; }
+        if (d < bestDist) {
+          let clear = true;
+          for (let t=12; t<d-12; t+=12) {
+            const cx=Math.floor((sx+(hx-sx)*t/d)/TILE),cy=Math.floor((sy+(hy-sy)*t/d)/TILE);
+            if (this.isSolidTile(this.tileAt(cx,cy))) {clear=false;break;}
+          }
+          if (clear) {bestDist=d;bestHook={x:hx,y:hy};}
+        }
       }
     }
     let dx = h.facing, dy = aimUp ? -1 : 0;
@@ -1051,6 +1098,10 @@ export class GameEngine {
       if (sw.kind === 'brazier') continue;
       if (this.rectOverlap(h.x, h.y, h.w, h.h, sw.x * TILE + 6, sw.y * TILE + 6, TILE - 12, TILE - 6)) {
         if (!sw.active) this.toggleSwitch(sw);
+        else if (h === this.getActiveHero() && (this.justPressed.has('ArrowUp') || this.justPressed.has('KeyW'))) {
+          const coil=this.coils.find(c=>c.id===sw.target);
+          if(coil && coil.activeTimer<=0) this.toggleSwitch(sw);
+        }
       }
     }
   }
@@ -1111,6 +1162,7 @@ export class GameEngine {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (e.flash > 0) e.flash -= dt;
+      e.shieldCooldown = Math.max(0,(e.shieldCooldown || 0) - dt);
 
       const isShooter = ['cannon', 'dart_trap', 'confetti_turret', 'laser_turret', 'ghost'].includes(e.type);
       const isFlyer = ['bat', 'seagull', 'wasp', 'balloon_imp', 'drone'].includes(e.type);
@@ -1150,9 +1202,12 @@ export class GameEngine {
           // Olaf blocks frontal enemy!
           const fromFront = (h.facing === 1 && e.x >= h.x) || (h.facing === -1 && e.x <= h.x);
           if (h.id === 'olaf' && !h.shieldUp && fromFront) {
-            e.dir *= -1;
-            audio.playShield();
-            this.spawnBurst(h.x + h.w / 2 + h.facing * 18, h.y + h.h / 2, '#ffd966', 6);
+            if (e.shieldCooldown <= 0) {
+              e.dir = h.facing;
+              e.shieldCooldown = .28;
+              audio.playShield();
+              this.spawnBurst(h.x + h.w / 2 + h.facing * 18, h.y + h.h / 2, '#ffd966', 6);
+            }
           } else {
             this.hurtHero(h, 1);
             h.vy = -260;
@@ -1419,31 +1474,44 @@ export class GameEngine {
   }
 
   // ---------- CAMERA ----------
-  snapCamera() {
+  cameraTarget() {
     const h = this.getActiveHero();
-    if (!h) return;
-    this.camX = Math.max(0, Math.min(this.worldW - VIEW_W, h.x + h.w / 2 - VIEW_W / 2));
-    this.camY = Math.max(0, Math.min(this.worldH - VIEW_H, h.y + h.h / 2 - VIEW_H / 2));
+    const vw = VIEW_W / this.zoom, vh = VIEW_H / this.zoom;
+    if (!h) return { x: 0, y: 0 };
+    const lead = Math.max(-48, Math.min(48, h.vx * 0.16));
+    return {
+      x: Math.max(0, Math.min(this.worldW - vw, h.x + h.w / 2 - vw / 2 + lead)),
+      y: Math.max(0, Math.min(this.worldH - vh, h.y + h.h / 2 - vh * 0.53)),
+    };
+  }
+
+  snapCamera() {
+    const target = this.cameraTarget();
+    this.camX = target.x; this.camY = target.y;
   }
 
   updateCamera(dt) {
-    const h = this.getActiveHero();
-    if (!h) return;
-    const tx = Math.max(0, Math.min(this.worldW - VIEW_W, h.x + h.w / 2 - VIEW_W / 2));
-    const ty = Math.max(0, Math.min(this.worldH - VIEW_H, h.y + h.h / 2 - VIEW_H / 2));
-    this.camX += (tx - this.camX) * Math.min(1, dt * 8);
-    this.camY += (ty - this.camY) * Math.min(1, dt * 8);
+    const k = 1 - Math.exp(-dt * 9);
+    this.zoom += (this.targetZoom - this.zoom) * k;
+    const target = this.cameraTarget();
+    this.camX += (target.x - this.camX) * k;
+    this.camY += (target.y - this.camY) * k;
+    this.camX = Math.max(0, Math.min(this.worldW - VIEW_W / this.zoom, this.camX));
+    this.camY = Math.max(0, Math.min(this.worldH - VIEW_H / this.zoom, this.camY));
   }
 
   // ---------- RENDER ----------
   render() {
     const ctx = this.ctx;
+    ctx.setTransform(this.pixelRatio || 1, 0, 0, this.pixelRatio || 1, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.clearRect(0, 0, VIEW_W, VIEW_H);
 
     // Paint HD world background with subtle parallax
     const img = this.bgImages[this.theme.id];
     if (img && img.complete && img.naturalWidth > 0) {
-      const px = -(this.camX / Math.max(1, this.worldW - VIEW_W)) * 80;
+      const px = -(this.camX / Math.max(1, this.worldW - VIEW_W / this.zoom)) * 80;
       ctx.drawImage(img, px - 20, -10, VIEW_W + 120, VIEW_H + 20);
     } else {
       ctx.fillStyle = '#0e1624';
@@ -1462,9 +1530,10 @@ export class GameEngine {
       ctx.translate(ox, oy);
       ctx.scale(scale, scale);
     } else {
-      const sx = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
-      const sy = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
-      ctx.translate(-Math.round(this.camX + sx), -Math.round(this.camY + sy));
+      const sx = this.shake > 0 && !this.reduceMotion ? (Math.random() - 0.5) * this.shake : 0;
+      const sy = this.shake > 0 && !this.reduceMotion ? (Math.random() - 0.5) * this.shake : 0;
+      ctx.scale(this.zoom, this.zoom);
+      ctx.translate(-this.camX - sx, -this.camY - sy);
     }
 
     // Ambient atmosphere
@@ -1481,7 +1550,7 @@ export class GameEngine {
     for (let r = 0; r < this.rows; r++) {
       for (let c = 0; c < this.cols; c++) {
         const ch = this.grid[r][c];
-        if (ch !== '.') drawTile(ctx, ch, c, r, this.theme, this.time);
+        if (ch !== '.') drawTile(ctx, ch, c, r, this.theme, this.time, this.tileAt(c, r - 1) !== '#');
       }
     }
 
@@ -1661,19 +1730,26 @@ export class GameEngine {
 
     ctx.restore();
 
+    // Subtle cinematic vignette after world render: maintains puzzle readability.
+    const vignette = ctx.createRadialGradient(VIEW_W/2, VIEW_H/2, VIEW_H * .27, VIEW_W/2, VIEW_H/2, VIEW_W * .66);
+    vignette.addColorStop(0, 'rgba(4,8,17,0)');
+    vignette.addColorStop(1, 'rgba(4,8,17,0.36)');
+    ctx.fillStyle = vignette; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
     // Off-screen indicators when not in overview mode
     if (!this.overview) {
       for (const h of this.heroes) {
         if (h === active || h.hp <= 0) continue;
-        const sx = h.x + h.w / 2 - this.camX;
-        if (sx < 16 || sx > VIEW_W - 16) {
-          const edgeX = sx < 16 ? 34 : VIEW_W - 34;
-          const ey = Math.max(70, Math.min(VIEW_H - 70, h.y + h.h / 2 - this.camY));
+        const sx = (h.x + h.w / 2 - this.camX) * this.zoom;
+        const sy = (h.y + h.h / 2 - this.camY) * this.zoom;
+        if (sx < 16 || sx > VIEW_W - 16 || sy < 16 || sy > VIEW_H - 16) {
+          const edgeX = Math.max(40, Math.min(VIEW_W - 40, sx));
+          const ey = Math.max(32, Math.min(VIEW_H - 32, sy));
           ctx.fillStyle = 'rgba(14, 21, 35, 0.88)';
           ctx.strokeStyle = h.color; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.roundRect(edgeX - 28, ey - 14, 56, 28, 12); ctx.fill(); ctx.stroke();
           ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Fredoka, sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText(sx < 16 ? `◀ ${h.name}` : `${h.name} ▶`, edgeX, ey + 4);
+          ctx.fillText(sx < 16 ? `◀ ${h.name}` : sx > VIEW_W - 16 ? `${h.name} ▶` : sy < 16 ? `▲ ${h.name}` : `▼ ${h.name}`, edgeX, ey + 4);
         }
       }
     }

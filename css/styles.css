@@ -973,3 +973,38 @@ kbd {
   .inv-slot { width: 22px; height: 22px; font-size: 0.78rem; }
   .metric-pill { padding: 3px 8px; font-size: 0.78rem; }
 }
+
+/* Cinematic HD controls and clear touch feedback */
+#game-canvas { image-rendering: auto; }
+.hero-portrait-wrap { width: 60px; height: 60px; border-radius: 12px; }
+.touch-btn { min-width: 48px; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.touch-act, .touch-jump { font-size: .71rem; text-transform: uppercase; padding: 3px; line-height: 1.1; }
+.touch-btn.is-held { background: #d8a743; color: #151009; border-color:#fff2b5; box-shadow:0 0 0 2px rgba(255,211,112,.35); transform:scale(.96); }
+.touch-jump { min-width: 62px; height: 62px; }
+.touch-controls { bottom: max(10px, env(safe-area-inset-bottom)); }
+@media (max-width: 720px) {
+  .hero-portrait-wrap { width: 42px; height: 42px; }
+  .topbar { padding: 5px 6px; gap: 4px; }
+  .topbar-left, .topbar-center, .topbar-right { gap: 3px; }
+  .topbar .icon-btn { padding: 5px 6px; min-width: 30px; }
+  .level-title { font-size: .78rem; }
+  .world-tag { font-size: .58rem; }
+  .touch-btn { width: 42px; min-width: 42px; height: 42px; font-size: .9rem; }
+  .touch-act, .touch-jump { font-size:.61rem; }
+  .touch-jump { width: 54px; height:54px; min-width:54px; }
+  .touch-dpad, .touch-actions { gap: 4px; }
+  .touch-dpad-mid { gap: 4px; }
+}
+@media (orientation: portrait) and (max-width: 720px) {
+  .topbar { flex-wrap:wrap; justify-content:space-between; }
+  .topbar-center { order:3; width:100%; justify-content:center; }
+  .topbar-right { margin-left:auto; }
+  .viewport-wrap { align-items: center; }
+  .touch-controls { bottom: max(16px, env(safe-area-inset-bottom)); }
+  .hero-card { min-width:0; padding: 5px 4px; gap:4px; }
+  .hero-portrait-wrap { width: 35px; height:35px; }
+  .hero-hp { font-size:.69rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms!important; transition-duration: .01ms!important; }
+}

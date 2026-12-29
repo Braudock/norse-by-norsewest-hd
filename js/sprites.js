@@ -1,5 +1,59 @@
 // High-resolution illustrated vector renderer for heroes, portraits, enemies, Tomator, tiles & props
-import { TILE, WORLD_THEMES } from './constants.js';
+import { TILE, WORLD_THEMES } from './constants.js?v=2';
+
+// Original, individually rendered HD atlas frames. Vector sprites remain the fallback
+// for low-memory devices or a failed image download.
+const paintedHeroes = {};
+if (typeof Image !== 'undefined') {
+  for (const id of ['erik', 'baleog', 'olaf', 'fang', 'scorch']) {
+    paintedHeroes[id] = ['idle','run1','run2','action'].map(pose => {
+      const img = new Image();
+      if (pose === 'idle') img.addEventListener?.('load', () => window.dispatchEvent(new Event('norse-sprite-ready')));
+      img.src = `assets/sprites/${id}_${pose}.webp`;
+      return img;
+    });
+  }
+}
+function paintedFrame(h, walking, time) {
+  const frames = paintedHeroes[h.id];
+  if (!frames) return null;
+  const action = h.id === 'scorch' ? h.attackTimer > 0 : (!h.grounded || h.dashTimer > 0 || h.attackTimer > 0);
+  const pose = action ? 3 : (walking || (h.id === 'scorch' && !h.grounded)) ? 1 + (Math.floor(time * 13) % 2) : 0;
+  const img = frames[pose];
+  return img && img.complete && img.naturalWidth > 0 ? img : null;
+}
+function paintedEffect(ctx, h, time, bob) {
+  // Abilities remain readable and match the physical interaction bounds.
+  if (h.id === 'olaf' && h.shieldUp && !h.mini) {
+    const shield = ctx.createLinearGradient(0,-h.h-12,0,-h.h+5);
+    shield.addColorStop(0,'#ffdc84'); shield.addColorStop(.38,'#8d582c'); shield.addColorStop(1,'#392316');
+    ctx.fillStyle = shield; ctx.strokeStyle = '#d3af65'; ctx.lineWidth=2;
+    roundRect(ctx,-26,-h.h-6,52,10,4); ctx.fill();ctx.stroke();
+    ctx.fillStyle = '#e9d5ab';
+    for (const x of [-21,0,21]) {ctx.beginPath();ctx.arc(x,-h.h-1,1.9,0,Math.PI*2);ctx.fill();}
+  }
+  if (h.id === 'erik' && (h.turboFx > 0 || h.dashTimer > 0 || (!h.grounded && h.vy < -160))) {
+    const g=ctx.createRadialGradient(0,-3,2,0,-3,17);
+    g.addColorStop(0,'rgba(226,255,255,.9)'); g.addColorStop(.35,'rgba(60,203,255,.6)'); g.addColorStop(1,'rgba(30,130,255,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(0,-2,15,20,0,0,Math.PI*2);ctx.fill();
+  }
+  if ((h.id === 'fang' || h.id === 'baleog') && h.attackTimer > 0) {
+    const a=Math.min(1,h.attackTimer/.24);
+    ctx.strokeStyle=h.id==='fang'?`rgba(225,176,255,${a*.8})`:`rgba(255,222,156,${a*.8})`;
+    ctx.lineWidth=3;ctx.lineCap='round';
+    ctx.beginPath();ctx.arc(9,-h.h*.48+bob,h.id==='fang'?32:48,-1.0,1.0);ctx.stroke();
+  }
+  if (h.id === 'scorch' && h.attackTimer > 0) {
+    const g=ctx.createRadialGradient(23,-h.h*.62,1,27,-h.h*.62,26);
+    g.addColorStop(0,'rgba(255,255,183,.95)');g.addColorStop(.5,'rgba(255,151,44,.65)');g.addColorStop(1,'rgba(255,66,15,0)');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(27,-h.h*.62,26,0,Math.PI*2);ctx.fill();
+  }
+  if(h.id==='olaf' && h.gasFx>0){
+    ctx.fillStyle=`rgba(155,218,98,${Math.min(.65,h.gasFx)})`;
+    ctx.beginPath();ctx.ellipse(-4,1,14,7,0,0,Math.PI*2);ctx.fill();
+  }
+}
+
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -22,6 +76,18 @@ export function drawHeroPortrait(ctx, heroId, size = 56, hurtFlash = false) {
   bg.addColorStop(1, c2);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
+
+  const portrait = paintedHeroes[heroId]?.[0];
+  if (portrait && portrait.complete && portrait.naturalWidth > 0) {
+    ctx.save();
+    ctx.beginPath();ctx.roundRect(1,1,size-2,size-2,7);ctx.clip();
+    const viewW = portrait.naturalWidth;
+    const viewH = Math.round(portrait.naturalHeight * (heroId === 'scorch' ? .72 : .59));
+    const scale = Math.max(size / viewW,size / viewH);
+    ctx.drawImage(portrait,0,0,viewW,viewH,(size-viewW*scale)/2,0,viewW*scale,viewH*scale);
+    if (hurtFlash) {ctx.fillStyle='rgba(159,35,35,.22)';ctx.fillRect(0,0,size,size);}
+    ctx.restore();return;
+  }
 
   ctx.save();
   ctx.translate(size * 0.5, size * 0.54);
@@ -176,7 +242,7 @@ export function drawHero(ctx, h, time, isActive) {
   if (isActive && h.hp > 0) {
     const bob = Math.sin(time * 7) * 4;
     ctx.save();
-    ctx.translate(cx, h.y - 16 + bob);
+    ctx.translate(cx, h.y - (h.id === 'baleog' ? 31 : 17) + bob);
     ctx.fillStyle = '#ffd966';
     ctx.strokeStyle = '#3b2404';
     ctx.lineWidth = 2;
@@ -189,10 +255,10 @@ export function drawHero(ctx, h, time, isActive) {
 
   // Ground shadow
   if (h.grounded) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-    ctx.beginPath();
-    ctx.ellipse(cx, bottom + 1, h.w * 0.56, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const shadow = ctx.createRadialGradient(cx,bottom+1,0,cx,bottom+1,h.w*.8);
+    shadow.addColorStop(0,'rgba(0,0,0,.65)');shadow.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.save();ctx.translate(cx,bottom+1);ctx.scale(1,.26);ctx.translate(-cx,-bottom-1);
+    ctx.fillStyle=shadow;ctx.beginPath();ctx.arc(cx,bottom+1,h.w*.8,0,Math.PI*2);ctx.fill();ctx.restore();
   }
 
   // Bionic arm line (behind or front of Baleog)
@@ -230,7 +296,21 @@ export function drawHero(ctx, h, time, isActive) {
 
   const walking = Math.abs(h.vx) > 20 && h.grounded;
   const legSwing = walking ? Math.sin(time * 16) * 7 : 0;
-  const bob = walking ? Math.abs(Math.cos(time * 16)) * -3 : Math.sin(time * 3.2) * -1.2;
+  const bob = walking ? Math.abs(Math.cos(time * 16)) * -2 : Math.sin(time * 3.2) * -0.55;
+  const painted = paintedFrame(h, walking, time);
+  if (painted) {
+    const visualH = h.h * (h.mini ? 1.04 : h.id === 'baleog' ? 1.36 : 1.13);
+    const visualW = visualH * painted.naturalWidth / painted.naturalHeight;
+    ctx.save();
+    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+    // Bind feet to collision floor rather than growing physical hitboxes.
+    ctx.drawImage(painted, -visualW / 2, -visualH + bob, visualW, visualH);
+    ctx.restore();
+    paintedEffect(ctx,h,time,bob);
+    ctx.restore();return;
+  }
+  // A small enlargement on vector fallback too, without changing physics.
+  if (!h.mini) ctx.scale(1.10,1.10);
 
   if (h.id === 'erik') {
     const dashTilt = h.dashTimer > 0 ? 0.25 : 0;
@@ -471,40 +551,57 @@ export function drawHero(ctx, h, time, isActive) {
 }
 
 // ---------- TILES ----------
-export function drawTile(ctx, ch, c, r, theme, time) {
+const tileCache = new Map();
+function detailedTile(theme, variant, top) {
+  const key = theme.id + ':' + variant + ':' + Number(top);
+  if (tileCache.has(key)) return tileCache.get(key);
+  const tex = document.createElement('canvas'); tex.width=tex.height=96;
+  const g=tex.getContext('2d');g.scale(2,2);
+  const grad=g.createLinearGradient(0,0,44,48);
+  grad.addColorStop(0,theme.tileTop);grad.addColorStop(.23,theme.tileBody);grad.addColorStop(1,theme.tileDark);
+  g.fillStyle=grad;g.fillRect(0,0,48,48);
+  let seed=variant*1031+53;
+  const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  for(let i=0;i<155;i++){
+    const x=rand()*48,y=rand()*48;
+    g.fillStyle=rand()>.58?'rgba(255,255,255,.055)':'rgba(0,0,0,.075)';
+    g.fillRect(x,y,.6+rand()*3,.5+rand()*1.6);
+  }
+  if(theme.id==='pirate'){
+    for(let y=8;y<48;y+=10){
+      g.strokeStyle='rgba(28,17,12,.55)';g.lineWidth=1;g.beginPath();g.moveTo(0,y);g.lineTo(48,y+rand()*2);g.stroke();
+      g.strokeStyle='rgba(255,222,154,.12)';g.beginPath();g.moveTo(1,y+1.4);g.lineTo(47,y+1.4);g.stroke();
+    }
+    for(const x of [6,42]) {g.fillStyle='#221b17';g.beginPath();g.arc(x,6,1.5,0,Math.PI*2);g.arc(x,41,1.5,0,Math.PI*2);g.fill();}
+  } else if (theme.id==='future') {
+    g.strokeStyle='rgba(100,189,218,.25)';g.lineWidth=1;g.strokeRect(5,8,38,32);
+    g.fillStyle='rgba(76,212,247,.42)';g.fillRect(9,15,16,1.4);g.fillRect(30,35,9,2);
+    for(const x of [5,43]) {g.fillStyle='#a1afbb';g.beginPath();g.arc(x,5,1.4,0,Math.PI*2);g.arc(x,43,1.4,0,Math.PI*2);g.fill();}
+  } else {
+    for(let row=0;row<3;row++){
+      const y=row*16;g.strokeStyle='rgba(0,0,0,.48)';g.beginPath();g.moveTo(0,y+15);g.lineTo(48,y+15);g.stroke();
+      const bx=(variant*11+row*17)%29+8;g.beginPath();g.moveTo(bx,y);g.lineTo(bx+1,y+15);g.stroke();
+      g.strokeStyle='rgba(255,255,255,.063)';g.beginPath();g.moveTo(1,y+1);g.lineTo(47,y+1);g.stroke();
+    }
+    if(theme.id==='jungle'){
+      g.fillStyle='rgba(100,150,54,.26)';
+      for(let i=0;i<14;i++){g.beginPath();g.ellipse(rand()*48,rand()*12,rand()*7+1,2,0,0,Math.PI*2);g.fill();}
+    }
+  }
+  g.strokeStyle='rgba(0,0,0,.50)';g.lineWidth=1.3;g.strokeRect(.7,.7,46.6,46.6);
+  if(top){
+    const edge=g.createLinearGradient(0,0,0,8);edge.addColorStop(0,theme.tileTrim);edge.addColorStop(.42,theme.tileTop);edge.addColorStop(1,theme.tileBody);
+    g.fillStyle=edge;g.fillRect(0,0,48,7);
+    g.fillStyle='rgba(255,255,255,.18)';g.fillRect(1,0,46,1);
+  }
+  tileCache.set(key,tex);return tex;
+}
+export function drawTile(ctx, ch, c, r, theme, time, exposedTop=true) {
   const x = c * TILE;
   const y = r * TILE;
 
   if (ch === '#') {
-    const grad = ctx.createLinearGradient(x, y, x, y + TILE);
-    grad.addColorStop(0, theme.tileBody);
-    grad.addColorStop(1, theme.tileDark);
-    ctx.fillStyle = grad;
-    ctx.fillRect(x, y, TILE, TILE);
-    // Subtle stone/brick bevel
-    ctx.strokeStyle = 'rgba(0,0,0,0.34)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(x + 0.75, y + 0.75, TILE - 1.5, TILE - 1.5);
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    ctx.fillRect(x + 3, y + 3, TILE - 6, 5);
-    // Top trim garnish
-    ctx.fillStyle = theme.tileTop;
-    ctx.fillRect(x, y, TILE, 7);
-    ctx.fillStyle = theme.tileTrim;
-    ctx.fillRect(x, y, TILE, 2.5);
-    // World-specific detail
-    if (theme.id === 'wackyland' && (c + r) % 2 === 0) {
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      ctx.fillRect(x + 8, y + 14, 12, 26);
-    } else if (theme.id === 'future' && (c + r) % 3 === 0) {
-      ctx.fillStyle = 'rgba(79, 214, 245, 0.25)';
-      ctx.fillRect(x + 10, y + 22, 28, 4);
-    } else if (theme.id === 'pirate') {
-      ctx.fillStyle = 'rgba(255, 220, 150, 0.08)';
-      ctx.fillRect(x, y + 24, TILE, 2);
-      ctx.fillStyle = '#331c0b';
-      ctx.beginPath(); ctx.arc(x + 8, y + 14, 2, 0, Math.PI * 2); ctx.arc(x + TILE - 8, y + 14, 2, 0, Math.PI * 2); ctx.fill();
-    }
+    ctx.drawImage(detailedTile(theme,(c*7+r*13)%12,exposedTop),x,y,TILE,TILE);
   } else if (ch === '=') {
     ctx.fillStyle = theme.tileDark;
     roundRect(ctx, x, y, TILE, 14, 4); ctx.fill();
