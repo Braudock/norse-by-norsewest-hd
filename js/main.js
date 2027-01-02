@@ -1,8 +1,8 @@
 // Main application controller: UI bindings, dialogs, localStorage progress, input & speech bubbles
-import { GameEngine } from './engine.js?v=4';
-import { LEVELS, WORLDS_ORDER } from './levels.js?v=4';
-import { ITEM_ICONS, ITEM_NAMES, HERO_META } from './constants.js?v=4';
-import { drawHeroPortrait } from './sprites.js?v=4';
+import { GameEngine } from './engine.js?v=5';
+import { LEVELS, WORLDS_ORDER } from './levels.js?v=5';
+import { ITEM_ICONS, ITEM_NAMES, HERO_META } from './constants.js?v=5';
+import { drawHeroPortrait } from './sprites.js?v=5';
 import { audio } from './audio.js';
 
 const STORAGE_KEY = 'norse_by_norsewest_hd_save_v1';

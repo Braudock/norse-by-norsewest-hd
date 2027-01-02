@@ -2,13 +2,13 @@
 import {
   TILE, VIEW_W, VIEW_H, GRAVITY, MAX_FALL, GLIDE_FALL,
   HERO_META, WORLD_THEMES, ITEM_NAMES, GAMEOVER_QUIPS,
-} from './constants.js?v=4';
-import { LEVELS } from './levels.js?v=4';
+} from './constants.js?v=5';
+import { LEVELS } from './levels.js?v=5';
 import { audio } from './audio.js';
 import {
   drawHero, drawTile, drawPortal, drawEnemy, drawTomator,
   drawPickup, drawSwitch, drawDoor,
-} from './sprites.js?v=4';
+} from './sprites.js?v=5';
 
 export class GameEngine {
   constructor(canvas, callbacks) {
